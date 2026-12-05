@@ -1,8 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [1.9.2] - 2026-12-05
 
 ### Changed
+
 - `homepage` now points at https://retiform.dev instead of the GitHub repository, so the npm page links to our own site.
 
 ## [1.9.1] - 2026-10-27
