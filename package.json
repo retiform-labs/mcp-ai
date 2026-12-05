@@ -119,7 +119,7 @@
     "type": "git",
     "url": "git+https://github.com/retiform-labs/mcp-ai.git"
   },
-  "homepage": "https://github.com/retiform-labs/mcp-ai#readme",
+  "homepage": "https://retiform.dev",
   "bugs": {
     "url": "https://github.com/retiform-labs/mcp-ai/issues"
   }
