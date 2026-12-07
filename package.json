@@ -122,5 +122,8 @@
   "homepage": "https://retiform.dev",
   "bugs": {
     "url": "https://github.com/retiform-labs/mcp-ai/issues"
+  },
+  "engines": {
+    "node": ">=20.19.0"
   }
 }

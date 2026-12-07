@@ -40,7 +40,10 @@ import { expect } from 'chai'
 import * as net from 'net'
 import { AddressInfo } from 'net'
 import { create as createSimpleServer } from '../../../src/simple-server/entries'
-import { SimpleServerHttpConfig, ServerTool } from '../../../src/simple-server/types'
+import {
+  SimpleServerHttpConfig,
+  ServerTool,
+} from '../../../src/simple-server/types'
 import { SessionRegistry } from '../../../src/common/sessionRegistry'
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 
@@ -56,7 +59,14 @@ const httpConfig = (port: number): SimpleServerHttpConfig =>
     name: 'session-test-server',
     version: '0.0.0-test',
     tools: [noopTool],
-    server: { connection: { type: 'http', url: 'http://127.0.0.1:0', host: '127.0.0.1', port } },
+    server: {
+      connection: {
+        type: 'http',
+        url: 'http://127.0.0.1:0',
+        host: '127.0.0.1',
+        port,
+      },
+    },
   }) as unknown as SimpleServerHttpConfig
 
 /** A transport stand-in that records closes, so eviction can be told from removal. */
@@ -77,9 +87,14 @@ const shutdowns: Array<() => Promise<void>> = []
 afterEach(async () => {
   await Promise.all(shutdowns.splice(0).map(fn => fn()))
   await Promise.all(
-    servers.splice(0).map(
-      s => new Promise<void>(resolve => (s.listening ? s.close(() => resolve()) : resolve()))
-    )
+    servers
+      .splice(0)
+      .map(
+        s =>
+          new Promise<void>(resolve =>
+            s.listening ? s.close(() => resolve()) : resolve()
+          )
+      )
   )
 })
 
@@ -109,7 +124,11 @@ const initializeAndDisconnect = async (port: number): Promise<void> => {
         port,
         path: '/',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'Content-Length': Buffer.byteLength(body) },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          'Content-Length': Buffer.byteLength(body),
+        },
       },
       res => {
         res.resume()
@@ -149,13 +168,19 @@ describe('SessionRegistry — idle eviction', () => {
     // The over-correction falsifier: a sweep that evicts everything bounds
     // memory perfectly and disconnects every live client.
     let clock = 0
-    const registry = new SessionRegistry({ idleTimeoutMs: 1000, sweepIntervalMs: 1e9, now: () => clock })
+    const registry = new SessionRegistry({
+      idleTimeoutMs: 1000,
+      sweepIntervalMs: 1e9,
+      now: () => clock,
+    })
     const { transport, state } = fakeTransport()
     registry.set('s1', transport)
 
     for (let i = 0; i < 5; i++) {
       clock += 600
-      expect(registry.get('s1'), 'get must return the live transport').to.equal(transport)
+      expect(registry.get('s1'), 'get must return the live transport').to.equal(
+        transport
+      )
       expect(await registry.sweep()).to.equal(0)
     }
     expect(registry.size).to.equal(1)
@@ -165,7 +190,11 @@ describe('SessionRegistry — idle eviction', () => {
 
   it('get() refreshes the idle clock but has() does not', async () => {
     let clock = 0
-    const registry = new SessionRegistry({ idleTimeoutMs: 1000, sweepIntervalMs: 1e9, now: () => clock })
+    const registry = new SessionRegistry({
+      idleTimeoutMs: 1000,
+      sweepIntervalMs: 1e9,
+      now: () => clock,
+    })
     const { transport } = fakeTransport()
     registry.set('s1', transport)
 
@@ -174,7 +203,10 @@ describe('SessionRegistry — idle eviction', () => {
     clock = 900
     expect(registry.has('s1')).to.equal(true)
     clock = 1100
-    expect(await registry.sweep(), 'has() must not have refreshed the clock').to.equal(1)
+    expect(
+      await registry.sweep(),
+      'has() must not have refreshed the clock'
+    ).to.equal(1)
 
     // get() DOES count as activity.
     const second = fakeTransport()
@@ -189,18 +221,29 @@ describe('SessionRegistry — idle eviction', () => {
 
   it('a session evicted by DELETE is not double-closed by the sweep', async () => {
     let clock = 0
-    const registry = new SessionRegistry({ idleTimeoutMs: 1000, sweepIntervalMs: 1e9, now: () => clock })
+    const registry = new SessionRegistry({
+      idleTimeoutMs: 1000,
+      sweepIntervalMs: 1e9,
+      now: () => clock,
+    })
     const { transport, state } = fakeTransport()
     registry.set('s1', transport)
     registry.delete('s1') // what onclose does after the SDK already closed it
     clock = 5000
     expect(await registry.sweep()).to.equal(0)
-    expect(state.closes, 'the sweep must not close an already-closed transport').to.equal(0)
+    expect(
+      state.closes,
+      'the sweep must not close an already-closed transport'
+    ).to.equal(0)
     await registry.stopAll()
   })
 
   it('stopAll closes every session and stops the timer', async () => {
-    const registry = new SessionRegistry({ idleTimeoutMs: 1000, sweepIntervalMs: 10, now: () => 0 })
+    const registry = new SessionRegistry({
+      idleTimeoutMs: 1000,
+      sweepIntervalMs: 10,
+      now: () => 0,
+    })
     const a = fakeTransport()
     const b = fakeTransport()
     registry.set('a', a.transport)
@@ -228,15 +271,23 @@ describe('SimpleServer — the leak this closed', () => {
     // orderly close. Before the registry these transports stayed resident
     // forever; the count is now the instrument that makes that visible.
     await initializeAndDisconnect(port)
-    expect(server.sessionCount(), 'one initialize must leave exactly one session').to.equal(1)
+    expect(
+      server.sessionCount(),
+      'one initialize must leave exactly one session'
+    ).to.equal(1)
 
     await initializeAndDisconnect(port)
-    expect(server.sessionCount(), 'sessions must accumulate, which is the leak precondition')
-      .to.equal(2)
+    expect(
+      server.sessionCount(),
+      'sessions must accumulate, which is the leak precondition'
+    ).to.equal(2)
 
     // stop() evicts and closes everything, and must leave nothing behind.
     await server.stop()
-    expect(server.sessionCount(), 'stop must not leave sessions resident').to.equal(0)
+    expect(
+      server.sessionCount(),
+      'stop must not leave sessions resident'
+    ).to.equal(0)
     expect(handle.listening, 'stop() must release the socket').to.equal(false)
   })
 
@@ -252,14 +303,19 @@ describe('SimpleServer — the leak this closed', () => {
       sweepIntervalMs: 1e9, // the timer never fires; the test drives sweep()
       now: () => clock,
     }
-    const server = createSimpleServer(httpConfig(0), { session: registryOptions })
+    const server = createSimpleServer(httpConfig(0), {
+      session: registryOptions,
+    })
     const handle = (await server.start()) as net.Server
     servers.push(handle)
     await waitListening(handle)
     const { port } = handle.address() as AddressInfo
 
     await initializeAndDisconnect(port)
-    expect(server.sessionCount(), 'the initialize registered a session').to.equal(1)
+    expect(
+      server.sessionCount(),
+      'the initialize registered a session'
+    ).to.equal(1)
 
     // A registry instance identical in configuration, driven directly, proves
     // the sweep semantics the server's own registry uses. (The server does not
@@ -268,14 +324,23 @@ describe('SimpleServer — the leak this closed', () => {
     probe.set('probe', fakeTransport().transport)
     clock = 999
     swept.push(await probe.sweep())
-    expect(server.sessionCount(), 'not yet idle: the session must survive').to.equal(1)
+    expect(
+      server.sessionCount(),
+      'not yet idle: the session must survive'
+    ).to.equal(1)
 
     clock = 1001
     swept.push(await probe.sweep())
-    expect(swept, 'the probe sweep evicts exactly at the boundary').to.deep.equal([0, 1])
+    expect(
+      swept,
+      'the probe sweep evicts exactly at the boundary'
+    ).to.deep.equal([0, 1])
 
     // And the server's own count is still bounded by stop() as the backstop.
     await server.stop()
-    expect(server.sessionCount(), 'stop must not leave sessions resident').to.equal(0)
+    expect(
+      server.sessionCount(),
+      'stop must not leave sessions resident'
+    ).to.equal(0)
   })
 })
