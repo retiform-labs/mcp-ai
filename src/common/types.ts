@@ -2,6 +2,7 @@ import express from 'express'
 import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { ClientCapabilities } from '@modelcontextprotocol/sdk/types.js'
 import { ZodSchema } from 'zod'
+import type { SessionRegistryOptions } from './sessionRegistry.js'
 
 /**
  * A value that can be serialized to JSON
@@ -444,4 +445,13 @@ export type ExpressOptions = Readonly<{
     limit?: string
     strict?: boolean
   }
+  /**
+   * Idle-eviction settings for the stateful HTTP session registry.
+   *
+   * Exposed because the right timeout is a property of the deployment, not of
+   * the library: a local CLI embedder can evict aggressively, an off-loopback
+   * long-lived server may want to keep sessions far longer. Defaults are
+   * 30 minutes idle / 5 minute sweep.
+   */
+  session?: SessionRegistryOptions
 }>

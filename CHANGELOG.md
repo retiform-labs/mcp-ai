@@ -1,5 +1,73 @@
 # Changelog
 
+## [1.10.0] - 2026-12-06
+
+### Fixed: the stateful HTTP session map was unbounded, and `stop()` leaked the socket
+
+Two defects in the same seam, both measured rather than inferred.
+
+**1. Sessions were never evicted unless the client closed them.**
+
+Both HTTP entries kept transports in a plain object whose only removal path was
+`transport.onclose`. That fires from `close()`, which is reached by exactly two
+routes: a client sending `DELETE`, or `stop()`. A client that sends `initialize`
+and then simply goes away — a crashed process, a killed CLI, a container that
+exits, an agent that never implements DELETE — sends neither, so its transport
+stayed resident for the life of the process.
+
+Measured against passgen 0.4.0's MCP server:
+
+    60 initialize-and-disconnect cycles  ->  RSS  +9,760 kB
+    80 initialize-and-disconnect cycles  ->  RSS  +23,512 kB  (~293 kB/session)
+
+RSS never returned to baseline. ~55,000 requests exhausts 16 GB. For a
+loopback-bound server whose caller already has a local shell the severity is
+low; for any embedder that binds off-loopback and stays up — which is exactly
+what a bearer-token deployment is — it is unauthenticated remote memory
+exhaustion. That asymmetry is why this is a library fix and not a note in a
+consumer's README.
+
+`onclose` cannot be extended to cover a client that never closes, because there
+is no event. The only instrument that reaches an abandoned session is time, so
+`SessionRegistry` (`src/common/sessionRegistry.ts`) stamps each session on every
+`get()` and evicts on idleness. Defaults: 30 minutes idle, 5 minute sweep. Both
+are overridable per embedder via the new `ExpressOptions.session`. The sweep
+timer is `unref`'d — a timer that holds the event loop open would turn a library
+fix into a new defect for every short-lived CLI.
+
+`has()` deliberately does NOT refresh the idle clock. If it did, a health probe
+polling session existence would keep a dead session alive forever.
+
+**2. `stop()` closed sessions but never released the listening socket.**
+
+    stop: async () => { Object.values(transports).forEach(t => t.close()) }
+
+The port stayed bound, so an embedder could not start a replacement server on
+the same port without dying on `EADDRINUSE` — the one thing "stop" is supposed
+to make possible. This was found by the new suite, not by reading the code: the
+first version of the leak test asserted `handle.listening === false` after
+`stop()` and went red.
+
+### Added
+
+- `SessionRegistry` with idle eviction, injectable clock, and `sweep()` public so
+  tests can drive it deterministically instead of waiting 30 real minutes.
+- `sessionCount()` on the server handle. The leak this replaced was invisible —
+  nothing errored, nothing logged, RSS simply climbed. A bound that cannot be
+  observed cannot be asserted, and it is also the natural backing for a health
+  endpoint.
+- `ExpressOptions.session` to tune idle timeout and sweep interval per embedder.
+- 7 tests in `test/src/simple-server/session-idle-eviction.test.ts`: eviction
+  closes (not merely forgets), an active session is not evicted, `has()` does
+  not refresh while `get()` does, no double-close after DELETE, `stopAll` closes
+  everything, and two end-to-end cases against a live server.
+
+**Falsified:** replacing the sweep's expiry test with `if (false)` turns 3 of the
+new tests red by name. Restored, 147 passing.
+
+Suite: 140 -> 147 tests, 147 passing, 0 failing. `tsc --noEmit` and
+`eslint src/` clean.
+
 ## [1.9.2] - 2026-12-05
 
 ### Changed
