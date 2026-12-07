@@ -140,6 +140,60 @@ const initializeAndDisconnect = async (port: number): Promise<void> => {
   })
 }
 
+/**
+ * Poll until `predicate` holds, or fail with `describe()` after `timeoutMs`.
+ *
+ * Needed because the eviction under test is driven by the SERVER's own interval
+ * timer rather than by a call from the test. Waiting a fixed duration would be
+ * either flaky (too short) or slow (too long); polling settles as soon as the
+ * condition holds and gives a useful message when it never does.
+ */
+const waitUntil = async (
+  predicate: () => boolean,
+  timeoutMs: number,
+  describe: () => string
+): Promise<void> => {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (predicate()) return
+    await new Promise(r => setTimeout(r, 10))
+  }
+  throw new Error(`timed out after ${timeoutMs}ms: ${describe()}`)
+}
+
+/**
+ * A request carrying a caller-supplied `mcp-session-id`, on a fresh socket.
+ *
+ * This is the hostile shape: the session id is fully attacker-controlled, so it
+ * is the one field that can be used to probe for unissued sessions or to try to
+ * grow the map with values the server never minted.
+ */
+const requestWithHeader = (
+  port: number,
+  method: 'GET' | 'DELETE',
+  sessionId: string
+): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const req = require('node:http').request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: '/',
+        method,
+        headers: {
+          Accept: 'application/json, text/event-stream',
+          'mcp-session-id': sessionId,
+        },
+      },
+      res => {
+        res.resume()
+        res.on('end', () => resolve(res.statusCode ?? 0))
+      }
+    )
+    req.on('error', reject)
+    req.end()
+  })
+
 describe('SessionRegistry — idle eviction', () => {
   it('evicts an idle session and closes its transport', async () => {
     let clock = 0
@@ -291,20 +345,28 @@ describe('SimpleServer — the leak this closed', () => {
     expect(handle.listening, 'stop() must release the socket').to.equal(false)
   })
 
-  it('the idle sweep bounds the count without a client ever sending DELETE', async () => {
-    // End-to-end, and the actual fix: a real server, a real initialize, and a
-    // sweep driven by an injected clock. DELETE never arrives and the session
-    // still goes away. A test named after the sweep that never calls one would
-    // be the exact failure this suite exists to prevent.
+  it('the entry-level session option reaches the server, and its own sweep evicts', async () => {
+    // END-TO-END, and the only test that witnesses the SERVER's registry.
+    //
+    // The previous version of this test passed `{ session }` at the entry level
+    // — a shape `create` did not accept — so the option was silently dropped and
+    // the server ran on 30-minute defaults. It then asserted against a SEPARATE
+    // probe registry, which proves what a differently-configured object does and
+    // nothing about the server. Every assertion passed and the wiring had no
+    // coverage at all.
+    //
+    // This version drives the real timer: `now` is injected so idleness is
+    // deterministic, and `sweepIntervalMs` is short so the REAL sweep fires
+    // while the test waits. If the option does not reach `createHttp`, the
+    // server stays on a 5-minute sweep and the count never drops — the test
+    // fails, which is exactly the signal the old one could not produce.
     let clock = 0
-    const swept: number[] = []
-    const registryOptions = {
-      idleTimeoutMs: 1000,
-      sweepIntervalMs: 1e9, // the timer never fires; the test drives sweep()
-      now: () => clock,
-    }
     const server = createSimpleServer(httpConfig(0), {
-      session: registryOptions,
+      session: {
+        idleTimeoutMs: 1000,
+        sweepIntervalMs: 20,
+        now: () => clock,
+      },
     })
     const handle = (await server.start()) as net.Server
     servers.push(handle)
@@ -317,30 +379,55 @@ describe('SimpleServer — the leak this closed', () => {
       'the initialize registered a session'
     ).to.equal(1)
 
-    // A registry instance identical in configuration, driven directly, proves
-    // the sweep semantics the server's own registry uses. (The server does not
-    // expose its registry, deliberately — the public surface is `sessionCount`.)
-    const probe = new SessionRegistry(registryOptions)
-    probe.set('probe', fakeTransport().transport)
-    clock = 999
-    swept.push(await probe.sweep())
+    // Not yet idle: well inside the timeout, and the sweep has fired many times.
+    clock = 500
+    await new Promise(r => setTimeout(r, 120))
     expect(
       server.sessionCount(),
-      'not yet idle: the session must survive'
+      'an active session must survive the sweep'
     ).to.equal(1)
 
-    clock = 1001
-    swept.push(await probe.sweep())
-    expect(
-      swept,
-      'the probe sweep evicts exactly at the boundary'
-    ).to.deep.equal([0, 1])
-
-    // And the server's own count is still bounded by stop() as the backstop.
-    await server.stop()
+    // Past the idle timeout. The server's own timer does the eviction; nothing
+    // is driven from outside.
+    clock = 5000
+    await waitUntil(() => server.sessionCount() === 0, 2000, () =>
+      `server.sessionCount() = ${server.sessionCount()}`
+    )
     expect(
       server.sessionCount(),
-      'stop must not leave sessions resident'
+      'the server-owned sweep must evict an idle session'
     ).to.equal(0)
+
+    await server.stop()
+  })
+
+  it('refuses a session id it never issued, and does not grow on hostile ids', async () => {
+    // ADVERSARIAL. A hostile client controls `mcp-session-id` entirely, so the
+    // two things it can try are (a) naming a session that does not exist and
+    // (b) naming a very large one. Neither may create or retain a session.
+    const server = createSimpleServer(httpConfig(0))
+    const handle = (await server.start()) as net.Server
+    servers.push(handle)
+    await waitListening(handle)
+    const { port } = handle.address() as AddressInfo
+
+    const bogus = await requestWithHeader(port, 'DELETE', 'x'.repeat(8192))
+    expect(
+      bogus,
+      'an unknown session id must not be accepted'
+    ).to.be.greaterThanOrEqual(400)
+
+    const bogusGet = await requestWithHeader(port, 'GET', 'not-a-session')
+    expect(
+      bogusGet,
+      'a GET on an unknown session must not be accepted'
+    ).to.be.greaterThanOrEqual(400)
+
+    expect(
+      server.sessionCount(),
+      'hostile headers must not create a session'
+    ).to.equal(0)
+
+    await server.stop()
   })
 })

@@ -67,10 +67,10 @@ interface Entry {
 /**
  * A session map that cannot grow without bound.
  *
- * Deliberately NOT a Map: `stop()` in both entries does
- * `Object.values(transports)`, and every call site indexes with a string. Keeping
- * that contract means this is a drop-in replacement, which is the difference
- * between a fix that ships and a fix that becomes a migration.
+ * Backed by a Map internally; the class deliberately exposes the object-style
+ * verbs the entries already used (`get`, `set`, `has`, `delete`, `size`) rather
+ * than the Map interface. That is what makes this a drop-in replacement instead
+ * of a migration, and it is why `stop()` could stop doing `Object.values()`.
  */
 export class SessionRegistry {
   private readonly entries = new Map<string, Entry>()
