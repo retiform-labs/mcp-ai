@@ -63,10 +63,58 @@ first version of the leak test asserted `handle.listening === false` after
   everything, and two end-to-end cases against a live server.
 
 **Falsified:** replacing the sweep's expiry test with `if (false)` turns 3 of the
-new tests red by name. Restored, 147 passing.
+new tests red by name. Restored.
 
-Suite: 140 -> 147 tests, 147 passing, 0 failing. `tsc --noEmit` and
-`eslint src/` clean.
+### Witnessed: the aggregator entry, which had none
+
+`9a3b5da` wired `SessionRegistry` into BOTH HTTP entries and tested only
+simple-server. A guard present in one member of a uniform set is invisible when
+each member is read alone — the aggregator entry typechecked, its auth suite
+stayed green, and nothing exercised `set`/`delete`/`stopAll` through a live
+server. `http-auth.test.ts` would pass against a registry wired to nothing,
+because a session count of zero is also what a server that never registers a
+session reports.
+
+`test/src/aggregator/session-idle-eviction.test.ts` pins both mutation paths on
+a live server: `set` via an initialize, `delete` via a client-sent DELETE, plus
+`stop()` releasing the listening socket — asserted by rebinding the same port,
+which is the claim an embedder cares about.
+
+**Falsified, one mutation per leg:** removing the `onclose` registry delete turns
+only the DELETE test red and leaves `stop()` green; making `stop()` skip the
+socket release turns only the `stop()` test red and leaves DELETE green. Each
+witness holds its own leg and nothing else.
+
+Suite: 147 -> 149 tests, 149 passing, 0 failing. `tsc --noEmit`, `eslint .` and
+`prettier -c .` clean.
+
+### Why this is 1.10.0 and not 2.0.0
+
+`9a3b5da` carries a `!` and a `BREAKING:` trailer, so the obvious reading is a
+major bump. It is a minor, and the reasoning is worth stating rather than
+leaving to be re-derived:
+
+- `sessionCount()` on the returned handle is NEW API — additive.
+- `stop()` now releases the listening socket. Nothing legitimate depended on a
+  socket staying bound after `stop()`; the visible effect before the fix was
+  `EADDRINUSE` on rebind, i.e. the defect. A caller that calls `stop()` then
+  `start()` is FIXED by this, not broken.
+- Idle eviction does change observable behaviour for a client that sits idle
+  past the timeout, and that is the one clause with a real edge. It is bounded
+  by `ExpressOptions.session` (30 min idle by default), and the behaviour it
+  replaces was an unbounded leak.
+
+No public signature changed and no caller's correct code breaks. That is a
+minor under semver. The `!` is retained in the commit rather than rewritten,
+because the history is the record of what I believed at the time.
+
+### Packaging
+
+- `CHANGELOG.md` was not in `files`, so this narrative was invisible to every
+  npm reader while `README.md` linked to it.
+- `prepublishOnly` runs build + test. `dist/` is gitignored and built locally, so
+  a publish from a stale tree would ship old code under a new version number
+  with no error at all.
 
 ## [1.9.2] - 2026-12-05
 
