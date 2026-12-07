@@ -108,6 +108,19 @@ No public signature changed and no caller's correct code breaks. That is a
 minor under semver. The `!` is retained in the commit rather than rewritten,
 because the history is the record of what I believed at the time.
 
+### Also in this version, from commits since 1.9.2
+
+- **The copyright notice names Retiform Labs LLC as the holder**, with David
+  Newman and Guan credited as authors beneath it (`02a7fe3`). The previous
+  notice named the individuals only. Retiform-rebranded URLs that still pointed
+  at the retired `sagelabs-dev` org were corrected in the same change, since
+  they 404.
+- **The `bin` path no longer trips npm's publish correction** (`a978bcc`). The
+  manifest carried a leading `./` that npm strips at publish time, so every 1.9.x
+  release printed `warn publish "bin[mcp-aggregator]" script name was cleaned`
+  for a difference that never existed in the tarball. The artifact was always
+  correct; the warning is gone.
+
 ### Packaging
 
 - `CHANGELOG.md` was not in `files`, so this narrative was invisible to every
