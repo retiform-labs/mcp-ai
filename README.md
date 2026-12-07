@@ -1070,7 +1070,7 @@ A complete configuration combining both integrator and aggregator:
 ## Testing
 
 ```bash
-npm test                # mocha + tsx, 140 tests
+npm test                # mocha + tsx, offline, no keys required
 npm run test:coverage   # same suite under c8 (cobertura, lcov, html)
 ```
 

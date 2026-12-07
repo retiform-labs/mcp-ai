@@ -38,7 +38,8 @@
     "prettier": "prettier --write .",
     "prettier:check": "prettier -c .",
     "test": "export TS_NODE_PROJECT='./tsconfig.test.json' && mocha -r tsx ./test/src/*.test.ts ./test/src/**/*.test.ts ./test/src/**/**/*.test.ts",
-    "test:coverage": "c8 --all --reporter cobertura --reporter text --reporter lcov --reporter html npm run test"
+    "test:coverage": "c8 --all --reporter cobertura --reporter text --reporter lcov --reporter html npm run test",
+    "prepublishOnly": "npm run build && npm test"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.18.0",
@@ -106,7 +107,8 @@
     "dist/",
     "README.md",
     "LICENSE",
-    "COPYRIGHTS"
+    "COPYRIGHTS",
+    "CHANGELOG.md"
   ],
   "exports": {
     ".": "./dist/index.js",
