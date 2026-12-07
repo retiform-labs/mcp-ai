@@ -96,9 +96,11 @@ that every in-repo check was blind to.
 - **`sessionCount()` did not exist from TypeScript.** `create` returned a union
   of four entry handles, and TypeScript narrows a union to the members common to
   every arm — so `sessionCount`, `set` and `getApp` were absent from the published
-  `.d.ts` while present at runtime. Named handle types and an explicit return
-  type fix it. **Only a tarball install catches this**, because the repo's own
-  tests import `../../../src/...` and never see the declaration emit.
+  `.d.ts` while present at runtime. Naming the handle types and giving `create` an
+  explicit return type did NOT fix it; the union stayed a union. What fixes it is
+  **overload signatures keyed on the config type**, so the caller selects an arm
+  from its own argument. **Only a tarball install catches this**, because the
+  repo's own tests import `../../../src/...` and never see the declaration emit.
 - **`ExpressOptions.session` had no working caller.** `create` accepted
   `{ express }` only, so the natural `{ session: ... }` was silently dropped and
   the server ran on 30-minute defaults. The entry now takes
@@ -114,6 +116,33 @@ Also: the three README import examples taught `import { create }` from
 exports are `createAggregator` and `createSimpleServer`. Fixed, and a session
 lifecycle section added: the tuning surface had no documentation anywhere a user
 would look.
+
+Two further defects were found by compiling the README against the packed
+tarball, and both would have shipped:
+
+- **The handle and config types were not importable.** `create`'s handle types and
+  every `SimpleServer*Config` type were exported from `dist/`, but the `exports`
+  map in `package.json` exposes only `./simple-server`, so a consumer could not
+  name them: `import type { SimpleServerHttpHandle } from '@retiform/mcp-ai/simple-server'`
+  failed with TS2305, and a deep import of `…/simple-server/types` failed with
+  TS2307. They are now re-exported from `./simple-server`. Without this the
+  documented remedy for a widened literal — annotate the variable — is
+  unavailable, because there is no type to annotate with.
+- **The README's own headline example did not compile**, for three independent
+  reasons: the config was stored in a bare `const`, which widens `type: 'http'`
+  to `string` so no overload matches; `connection.url` was omitted, which is
+  required by `HttpServerConfig` even though the server never dials it; and
+  `execute` returned `{ echo: ... }` where `ServerTool.execute` requires a
+  `CallToolResult` (`{ content: [...] }`). All three are fixed.
+
+  Honest scope of the compile check, measured rather than assumed: the
+  simple-server blocks (the four that form this package's example, composed as
+  one program) compile against the packed tarball. The aggregator, integrator and
+  namespace-prefixing blocks were also run and DO NOT compile — they fail on the
+  same bare-`const` discriminant widening. That is a defect in
+  `createAggregator`/`createIntegrator`, which take a single signature rather
+  than overloads, and it is outside this change. Recorded here rather than
+  quietly left; it is the natural next patch.
 
 ### Why this is 1.10.0 and not 2.0.0
 

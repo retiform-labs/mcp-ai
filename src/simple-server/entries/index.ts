@@ -126,12 +126,20 @@ export type SimpleServerHandle =
  *
  * # WHAT OVERLOADS DO NOT DO
  *
- * A caller that widens the literal before passing it loses the discriminant —
- * `type: 'http'` widens to `string` when the object is stored in a bare `const`,
- * and no overload can match. Annotate the variable (`const c: SimpleServerHttpConfig`)
- * or use `as const`. When the argument genuinely IS the full `SimpleServerConfig`
- * union, the last overload applies and the return type is honestly the union:
- * no type-level fact says which entry will run, so no arm is promised.
+ * A caller that widens the literal before passing it loses the discriminant, and
+ * the result is a COMPILE ERROR rather than a silent degradation — measured, and
+ * the safer of the two: `type: 'http'` widens to `string` in a bare `const`, no
+ * overload matches, and TypeScript reports "no overload matches this call".
+ * Annotate the variable (`const c: SimpleServerHttpConfig`) or use `as const`;
+ * both config and handle types are importable from `@retiform/mcp-ai/simple-server`.
+ *
+ * An `any` argument binds the FIRST overload, which is the stateless one — so it
+ * yields no `sessionCount`. That is why the ordering comment above matters to
+ * more than the stateless/stateful ambiguity.
+ *
+ * When the argument genuinely IS the full `SimpleServerConfig` union, the last
+ * overload applies and the return type is honestly the union: no type-level fact
+ * says which entry will run, so no arm is promised.
  *
  * @param config Which server to build — the `connection.type` discriminant selects the entry.
  * @param options Shared middleware config, plus the `session` tuning for the stateful HTTP entry.

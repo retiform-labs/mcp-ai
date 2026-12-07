@@ -131,9 +131,14 @@ A SimpleServer is a configurable MCP server that can be easily adapted to differ
 
 ```typescript
 import { createSimpleServer } from '@retiform/mcp-ai/simple-server'
+import type { SimpleServerHttpConfig } from '@retiform/mcp-ai/simple-server'
 
-// Create a simple server configuration
-const config = {
+// Create a simple server configuration.
+// Annotating the type keeps `type: 'http'` narrow: in a bare `const` it widens
+// to `string`, no overload of `createSimpleServer` matches, and the call is a
+// compile error. `connection.url` is required by the type even though the
+// server does not dial it — it describes the endpoint the client will use.
+const config: SimpleServerHttpConfig = {
   name: 'my-mcp-server',
   version: '1.0.0',
   tools: [
@@ -147,14 +152,16 @@ const config = {
         },
         required: ['message'],
       },
+      // `execute` returns a CallToolResult, not a bare object.
       execute: async (input: { message: string }) => {
-        return { echo: input.message }
+        return { content: [{ type: 'text', text: input.message }] }
       },
     },
   ],
   server: {
     connection: {
       type: 'http',
+      url: 'http://localhost:3000/mcp',
       port: 3000,
     },
   },
@@ -264,6 +271,70 @@ The SimpleServer makes it easy to:
 - Switch between protocols by just changing the configuration
 - Focus on your tool logic while the server handles MCP protocol details
 - Maintain consistent behavior across different transport mechanisms
+
+### Session lifecycle (stateful HTTP only)
+
+The stateful HTTP entry keeps one MCP session per connected client. A session is
+created on `initialize` and is evicted when the client sends `DELETE`, when you
+call `stop()`, or after it has been idle longer than the idle timeout. The last
+one covers the case the first two cannot: a client that sends `initialize` and
+then simply disappears — a crashed process, a killed container, an agent that
+never implements `DELETE` — sends no close at all.
+
+Tune it through the second argument to `createSimpleServer`. The `session` option
+is hoisted onto the `ExpressOptions` the stateful entry reads, so one setting has
+one home:
+
+```typescript
+// `config` is the SimpleServerHttpConfig from the example above.
+const tuned = createSimpleServer(config, {
+  session: {
+    idleTimeoutMs: 30 * 60 * 1000, // evict a session idle this long (default 30 min)
+    sweepIntervalMs: 5 * 60 * 1000, // how often the sweep runs (default 5 min)
+  },
+})
+```
+
+Inspect the live count with `sessionCount()`, which exists on the stateful HTTP
+handle and on nothing else — a stateless entry keeps no session map, so there is
+nothing to count. The count is what makes the leak observable at all: without it,
+nothing errors and nothing logs while resident memory climbs.
+
+```typescript
+console.log('live sessions:', tuned.sessionCount())
+```
+
+`stop()` closes every session **and** releases the listening socket, so a
+replacement server can bind the same port.
+
+### Handle and config types
+
+Every handle and configuration type is importable from the same specifier as the
+factory:
+
+```typescript
+import type {
+  SimpleServerHttpHandle,
+  SimpleServerStatelessHttpHandle,
+  SimpleServerAppHandle,
+  SimpleServerCliHandle,
+  SimpleServerConfig,
+  SimpleServerHttpConfig,
+} from '@retiform/mcp-ai/simple-server'
+```
+
+`createSimpleServer` is overloaded on the configuration type, so the returned
+handle matches the entry that will actually run: a stateful HTTP config gives you
+`SimpleServerHttpHandle` (with `sessionCount`), a `stateless: true` config gives
+`SimpleServerStatelessHttpHandle` (with `set`, without `sessionCount`), an SSE
+config gives `SimpleServerAppHandle`, and a CLI config gives
+`SimpleServerCliHandle` (`start` only). Only a value typed as the full
+`SimpleServerConfig` union returns the union, because nothing at the type level
+says which entry will run.
+
+TypeScript infers the discriminant from an inline object literal. If you store
+the config in a `const` first, `type: 'http'` widens to `string` and the call is a
+compile error — annotate the variable, or use `as const`.
 
 ## Tool Namespace Prefixing
 

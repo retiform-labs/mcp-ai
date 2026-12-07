@@ -39,7 +39,8 @@
     "prettier:check": "prettier -c .",
     "test": "export TS_NODE_PROJECT='./tsconfig.test.json' && mocha -r tsx ./test/src/*.test.ts ./test/src/**/*.test.ts ./test/src/**/**/*.test.ts",
     "test:coverage": "c8 --all --reporter cobertura --reporter text --reporter lcov --reporter html npm run test",
-    "prepublishOnly": "npm run build && npm test"
+    "typecheck:types": "tsc -p tsconfig.types.json",
+    "prepublishOnly": "npm run build && npm run typecheck:types && npm test"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.18.0",
