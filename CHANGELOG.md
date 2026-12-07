@@ -85,8 +85,8 @@ only the DELETE test red and leaves `stop()` green; making `stop()` skip the
 socket release turns only the `stop()` test red and leaves DELETE green. Each
 witness holds its own leg and nothing else.
 
-Suite: 147 -> 150 tests, 150 passing, 0 failing. `tsc --noEmit`, `eslint .` and
-`prettier -c .` clean.
+Suite: 147 -> 150 tests, 150 passing, 0 failing. `tsc --noEmit`,
+`tsc -p tsconfig.types.json`, `eslint .` and `prettier -c .` clean.
 
 ### Corrected before publish: the type surface, and a vacuous e2e
 
