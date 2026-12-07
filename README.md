@@ -80,7 +80,7 @@ An aggregator is a MCP server that can aggregate multiple MCP servers into one. 
 This can also be useful for adapting one type of MCP server to another. For example, if Cursor doesn't support http, you can support an http aggregator by putting a SSE aggregator in front.
 
 ```typescript
-import { create } from '@retiform/mcp-ai/aggregator'
+import { createAggregator } from '@retiform/mcp-ai/aggregator'
 
 // Create an aggregator configuration
 const config = {
@@ -113,7 +113,7 @@ const config = {
 }
 
 // Create and start the aggregator server
-const server = create(config)
+const server = createAggregator(config)
 
 // Start the server
 await server.start()
@@ -130,7 +130,7 @@ await server.stop()
 A SimpleServer is a configurable MCP server that can be easily adapted to different protocols (HTTP, SSE, CLI) while maintaining the same tool functionality. This makes it perfect for building custom MCP servers that can be deployed in different environments.
 
 ```typescript
-import { create } from '@retiform/mcp-ai/simple-server'
+import { createSimpleServer } from '@retiform/mcp-ai/simple-server'
 
 // Create a simple server configuration
 const config = {
@@ -161,7 +161,7 @@ const config = {
 }
 
 // Create and start the server
-const server = create(config)
+const server = createSimpleServer(config)
 await server.start()
 
 // The server will now be available at http://localhost:3000
@@ -358,7 +358,7 @@ control via ordering.
 ### Using It in Code
 
 ```typescript
-import { create } from '@retiform/mcp-ai/aggregator'
+import { createAggregator } from '@retiform/mcp-ai/aggregator'
 
 const config = {
   server: { connection: { type: 'http', port: 3000 } },
@@ -381,7 +381,7 @@ const config = {
   ],
 }
 
-const server = create(config)
+const server = createAggregator(config)
 await server.start()
 
 const tools = await server.getTools()

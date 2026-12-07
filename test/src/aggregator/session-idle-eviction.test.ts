@@ -98,7 +98,10 @@ const request = (
     req.end(body)
   })
 
-const servers: net.Server[] = []
+// Typed http.Server, not net.Server: closeAllConnections() exists only on the
+// http.Server subclass, and typing the array as the base class makes the
+// teardown guard a type error rather than the runtime check it is meant to be.
+const servers: http.Server[] = []
 const handles: Array<{ stop: () => Promise<void> }> = []
 
 afterEach(async () => {
@@ -120,11 +123,11 @@ afterEach(async () => {
 /** Compose and start exactly as `bin` does, returning the live port. */
 const start = async (): Promise<{
   aggregator: Awaited<ReturnType<typeof createAggregator>>
-  server: net.Server
+  server: http.Server
   port: number
 }> => {
   const aggregator = createAggregator(httpConfig())
-  const server = (await aggregator.start()) as net.Server
+  const server = (await aggregator.start()) as http.Server
   servers.push(server)
   handles.push(aggregator as unknown as { stop: () => Promise<void> })
   if (!server.listening) {

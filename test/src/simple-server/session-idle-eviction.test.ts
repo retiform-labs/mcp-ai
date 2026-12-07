@@ -390,8 +390,10 @@ describe('SimpleServer — the leak this closed', () => {
     // Past the idle timeout. The server's own timer does the eviction; nothing
     // is driven from outside.
     clock = 5000
-    await waitUntil(() => server.sessionCount() === 0, 2000, () =>
-      `server.sessionCount() = ${server.sessionCount()}`
+    await waitUntil(
+      () => server.sessionCount() === 0,
+      2000,
+      () => `server.sessionCount() = ${server.sessionCount()}`
     )
     expect(
       server.sessionCount(),

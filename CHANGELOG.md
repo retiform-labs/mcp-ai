@@ -85,8 +85,35 @@ only the DELETE test red and leaves `stop()` green; making `stop()` skip the
 socket release turns only the `stop()` test red and leaves DELETE green. Each
 witness holds its own leg and nothing else.
 
-Suite: 147 -> 149 tests, 149 passing, 0 failing. `tsc --noEmit`, `eslint .` and
+Suite: 147 -> 150 tests, 150 passing, 0 failing. `tsc --noEmit`, `eslint .` and
 `prettier -c .` clean.
+
+### Corrected before publish: the type surface, and a vacuous e2e
+
+A completion-gate pass compiling against the PACKED TARBALL caught three defects
+that every in-repo check was blind to.
+
+- **`sessionCount()` did not exist from TypeScript.** `create` returned a union
+  of four entry handles, and TypeScript narrows a union to the members common to
+  every arm — so `sessionCount`, `set` and `getApp` were absent from the published
+  `.d.ts` while present at runtime. Named handle types and an explicit return
+  type fix it. **Only a tarball install catches this**, because the repo's own
+  tests import `../../../src/...` and never see the declaration emit.
+- **`ExpressOptions.session` had no working caller.** `create` accepted
+  `{ express }` only, so the natural `{ session: ... }` was silently dropped and
+  the server ran on 30-minute defaults. The entry now takes
+  `SimpleServerOptions { express?, session? }`.
+- **The e2e test was vacuous.** It passed `{ session }` at a level `create` did
+  not accept, then asserted against a separate probe registry — proving what a
+  differently-configured object does and nothing about the server. It now drives
+  the server's own interval timer, and restoring the old call turns exactly that
+  test red.
+
+Also: the three README import examples taught `import { create }` from
+`/aggregator` and `/simple-server`, which do not export `create` — the real
+exports are `createAggregator` and `createSimpleServer`. Fixed, and a session
+lifecycle section added: the tuning surface had no documentation anywhere a user
+would look.
 
 ### Why this is 1.10.0 and not 2.0.0
 

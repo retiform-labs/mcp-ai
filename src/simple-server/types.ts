@@ -6,7 +6,7 @@ import {
   ServerSseConfig,
   McpTool,
   ServerStatelessHttpConfig,
-} from '../common/types'
+} from '../common/types.js'
 
 /**
  * The value or an array of the types of value
